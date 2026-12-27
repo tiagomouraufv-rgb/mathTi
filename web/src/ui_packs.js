@@ -84,6 +84,8 @@
   }
   const btn = (label, fn, cls) => U().h('button', { class: 'btn small ' + (cls || ''), onclick: fn }, label);
 
+  X.dialog = dialog; X.dialogBtn = btn;
+
   /* ---------- importar ---------- */
   function parsePackText(txt) {
     let s = String(txt || '').trim().replace(/^﻿/, '');

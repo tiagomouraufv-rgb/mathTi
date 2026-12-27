@@ -362,3 +362,13 @@ textarea.src.small { min-height: 90px; }
 .fpane .fbtns { margin-top: 8px; }
 .btn.danger { color: var(--err); }
 .fpane .chk { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* Nuvem e atualização */
+.top #hdrNuvem.ligada svg { color: #7fd3a5; }
+.top #hdrNuvem.erro svg { color: #ffb067; }
+.nvitem { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #edf0f3; }
+.nvitem > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nvitem small { display: block; color: #5b6675; }
+@media (max-width: 1150px) { #hdrNuvem .hbt { display: none; } #hdrNuvem { padding: 0 10px; } }
+/* celular: o topo cabe na largura só com os ícones */
+@media (max-width: 560px) { .top { gap: 5px; padding: 0 8px; } .top .hb { font-size: 0; gap: 0; padding: 0 8px; } .top .hb.icon { width: 34px; } #ver { display: none; } #docName { flex: 1 1 60px; min-width: 0; } }

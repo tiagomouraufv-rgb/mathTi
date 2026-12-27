@@ -9,6 +9,7 @@ import android.graphics.Insets;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
@@ -46,6 +47,7 @@ public class MainActivity extends Activity {
     private String pendingToken;
 
     private WebView web;
+    private final DrCloud drcloud = new DrCloud(this, this::responde);
     private boolean isExtraWindow = false;
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingBytes;
@@ -250,6 +252,28 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Endereço local do Dr Cloud (nuvem do dono). Responde por window.fcalcResposta(id, ok, texto). */
+        @JavascriptInterface
+        public void drcloudPega(String id, boolean novo) {
+            drcloud.pega(id, novo);
+        }
+
+        /** Baixa e instala a versão nova. Na primeira vez, o Android pede para permitir o MathTi como fonte. */
+        @JavascriptInterface
+        public void instala(String id, String url) {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
+                });
+                responde(id, false, "Permita o MathTi nesta tela do Android, volte e toque de novo em Procurar atualização.");
+                return;
+            }
+            new Thread(() -> {
+                try { Instalador.baixa(getApplicationContext(), url); responde(id, true, ""); }
+                catch (Exception e) { responde(id, false, "Não consegui baixar: " + e.getMessage()); }
+            }, "atualiza").start();
+        }
+
         @JavascriptInterface
         public String platform() {
             return "android";
@@ -286,6 +310,16 @@ public class MainActivity extends Activity {
                 if (isExtraWindow) finishAndRemoveTask(); else finish();
             });
         }
+    }
+
+    private void responde(String id, boolean ok, String texto) {
+        runOnUiThread(() -> web.evaluateJavascript("window.fcalcResposta && window.fcalcResposta(" + quote(id) + "," + ok + "," + quote(texto) + ")", null));
+    }
+
+    @Override
+    protected void onDestroy() {
+        drcloud.fim();
+        super.onDestroy();
     }
 
     @Override
@@ -349,7 +383,7 @@ public class MainActivity extends Activity {
 
     private static String quote(String s) {
         if (s == null) return "''";
-        return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ") + "'";
     }
 
     @Override

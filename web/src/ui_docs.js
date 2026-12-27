@@ -83,7 +83,8 @@
   function closeTab(id) {
     const l = readList(), e = l.list.find((x) => x.id === id); if (!e) return;
     const nm = e.id === cur ? U().state.name : e.name;
-    if (!window.confirm('Fechar a folha “' + (nm || 'sem_titulo') + '”? Ela deixa de ficar guardada no aparelho; se quiser mantê-la, toque antes em Salvar (.fcalc).')) return;
+    const naNuvem = X.nuvemGuarda && X.nuvemGuarda(id, X.docs.ler(id));
+    if (!window.confirm('Fechar a folha “' + (nm || 'sem_titulo') + '”? ' + (naNuvem ? 'Ela continua na sua nuvem: para abrir de novo, toque em Nuvem.' : 'Ela deixa de ficar guardada no aparelho; se quiser mantê-la, toque antes em Salvar (.fcalc).'))) return;
     const mine = l.list.filter((x) => x.win === WIN);
     const idx = mine.findIndex((x) => x.id === id);
     editList((L) => { L.list = L.list.filter((x) => x.id !== id); });
@@ -167,6 +168,33 @@
     const on = list.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   X.renderTabs = renderTabs;
+
+  /* ---------- folhas para a nuvem (ui_nuvem.js) ---------- */
+  X.docs = {
+    // só as desta janela: cada janela cuida das suas
+    ids: () => readList().list.filter((e) => e.win === WIN).map((e) => e.id),
+    todas: () => readList().list.map((e) => e.id),
+    ler(id) { if (id === cur) return JSON.parse(U().serialize()); try { return JSON.parse(ls.get(DOC(id)) || 'null'); } catch (e) { return null; } },
+    // põe a versão que veio da nuvem. false: a pessoa está mexendo nesta folha agora
+    trocar(id, doc) {
+      const a = document.activeElement;
+      if (id === cur && (pending || U().state.editing || (a && a.matches('input, textarea, select') && a.closest('main, header')))) return false;
+      if (!ls.set(DOC(id), JSON.stringify(doc))) throw new Error('faltou espaço neste aparelho');
+      mem.delete(id); editList((l) => { const e = l.list.find((x) => x.id === id); if (e) { e.name = doc.name || 'sem_titulo'; e.t = 0; } });
+      if (id !== cur) { hist.delete(id); renderTabs(); return true; }
+      openDoc(id);
+      const H = hist.get(id), s = snap(); if (H && H.stack[H.idx] !== s) { H.stack = H.stack.slice(0, H.idx + 1); H.stack.push(s); H.idx = H.stack.length - 1; updateUndoBtns(); } // desfazer volta à de antes
+      return true;
+    },
+    // abre numa aba nova; com o número da nuvem, a aba e a folha de lá são a mesma
+    juntar(doc, id) {
+      commitNow(); saveCurrent();
+      id = id || newDocId();
+      if (!ls.set(DOC(id), JSON.stringify(doc))) throw new Error('faltou espaço neste aparelho');
+      editList((l) => { if (!l.list.some((x) => x.id === id)) l.list.push({ id, name: doc.name || 'sem_titulo', win: WIN, t: 0 }); });
+      openDoc(id); return id;
+    }
+  };
   X.currentDocId = () => cur;
 
   /* ---------- desfazer / refazer ---------- */
@@ -188,6 +216,7 @@
   }
   let pendingSince = 0;
   X.onChange = function () {
+    if (X.nuvemMudou) X.nuvemMudou();
     if (restoring || !cur) return;
     // agrupa a digitação em blocos (pausa de 0,7 s ou no máximo 2,5 s de digitação contínua)
     if (!pending) pendingSince = Date.now();

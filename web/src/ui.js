@@ -3,7 +3,7 @@
 (function () {
   const FC = window.FC;
   const M = FC.M;
-  const VERSION = '0.9.8';
+  const VERSION = '0.9.9';
   FC.VERSION = VERSION;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const h = (tag, attrs, ...kids) => {
@@ -1059,6 +1059,7 @@
       if (state.editing && !e.target.closest('.region.editing') && !e.target.closest('.ribbon') && !e.target.closest('.addbar') && !e.target.closest('.status') && !e.target.closest('#toast') && !e.target.closest('.hb-edit') && !e.target.closest('.tip-pop')) stopEdit();
     });
     FC.uiExt.docsInit();
+    FC.uiExt.nuvemInit();
     window.addEventListener('beforeunload', autosave);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autosave(); });
   }

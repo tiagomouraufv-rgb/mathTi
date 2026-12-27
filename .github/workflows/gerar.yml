@@ -2,7 +2,7 @@ name: Gerar APK e app web
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-560nlc] # no segundo só compila e testa; quem publica é a main
     paths-ignore: ['**.md']
   workflow_dispatch:
 
@@ -74,6 +74,7 @@ jobs:
           ls -l out
 
       - name: Publicar em Releases (links de download)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -87,6 +88,7 @@ jobs:
           Commit: ${{ github.sha }}"
 
       - name: Publicar o app web (GitHub Pages, ramo gh-pages)
+        if: github.ref == 'refs/heads/main'
         run: |
           cd web/site
           git init -q -b gh-pages
