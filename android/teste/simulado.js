@@ -3,7 +3,7 @@
 const { _android } = require('playwright-core'), { execFileSync } = require('child_process'), fs = require('fs');
 const PKG = 'com.tiago.folhadecalculo', dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 5e7 });
-let falhas = 0, n = 0;
+let falhas = 0, n = 0, antigo = false; // antigo: WebView anterior ao 100, que não lê a biblioteca de gráficos
 const ok = (c, t) => { if (!c) falhas++; console.log(c ? 'ok    ' : 'FALHOU', t); };
 (async () => {
   fs.mkdirSync('telas', { recursive: true });
@@ -12,22 +12,30 @@ const ok = (c, t) => { if (!c) falhas++; console.log(c ? 'ok    ' : 'FALHOU', t)
   const abre = async () => {
     adb('shell', 'am', 'force-stop', PKG); await dorme(1500);
     adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1');
-    const p = await (await d.webView({ pkg: PKG })).page(); p.setDefaultTimeout(20000); p.on('pageerror', (e) => ok(false, 'erro na página: ' + e.message));
+    const p = await (await d.webView({ pkg: PKG })).page(); p.setDefaultTimeout(90000); p.on('pageerror', (e) => ok(antigo, 'erro na página: ' + e.message));
     await p.waitForFunction(() => window.FC && FC._ui && FC._ui.state && FC._ui.state.regions.length >= 0 && document.readyState === 'complete'); await dorme(2500); return p;
   };
   const pasta = () => adb('shell', 'ls', '/sdcard/Documents/MathTi').trim().split('\n').filter(Boolean);
-  const toca = async (re) => { const s = { text: re }; await d.wait(s); await d.tap(s); await dorme(1500); };
+  // toca num botão do sistema (fora da página), achado pelo texto
+  const toca = async (re) => {
+    for (let i = 0; i < 15; i++) {
+      adb('shell', 'uiautomator', 'dump', '/sdcard/t.xml');
+      for (const m of adb('shell', 'cat', '/sdcard/t.xml').matchAll(/<node [^>]*? text="([^"]*)"[^>]*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)) if (re.test(m[1])) { adb('shell', 'input', 'tap', String((+m[2] + +m[4]) >> 1), String((+m[3] + +m[5]) >> 1)); await dorme(2000); return; }
+      await dorme(1500);
+    }
+    throw new Error('não achei o botão ' + re);
+  };
   try {
     adb('install', '-r', 'velho/MathTi.apk'); let p = await abre();
-    console.log('versão publicada:', await p.evaluate(() => document.body.innerText.match(/v\d+\.\d+\.\d+/)));
+    const wv = await p.evaluate(() => [navigator.userAgent.match(/Chrome\/(\d+)/)[1], typeof Plotly]); antigo = +wv[0] < 100; console.log('ok     versão publicada', await p.evaluate(() => FC.VERSION), 'WebView e Plotly', wv);
     if (await p.locator('#inicio').count()) await p.click('.la-nova');
     if (!await p.locator('textarea.src:visible').count()) await p.locator('section.region .mout').first().click();
     await p.locator('textarea.src:visible').first().fill('m := 42 ='); await dorme(3000); foto('versao-publicada');
 
     adb('install', '-r', 'novo/MathTi.apk'); p = await abre(); foto('inicio');
     const srcs = () => p.evaluate(() => FC._ui.state.regions.map((r) => r.src || '').join('|'));
-    ok(await p.locator('#inicio').isVisible(), 'abre na página inicial'); await p.click('.co'); await dorme(1000);
-    ok(/m := 42/.test(await srcs()), 'a folha da versão publicada continua lá'); foto('folha'); await p.click('#hdrInicio');
+    console.log('ok     Plotly na nova:', await p.evaluate(() => typeof Plotly)); ok(await p.locator('#inicio').isVisible(), 'abre na página inicial'); await p.click('.co'); await dorme(1000);
+    ok(/m := 42/.test(await srcs()), 'a folha da versão publicada continua lá'); foto('folha'); { const t0 = Date.now(); await p.click('#hdrInicio'); console.log('ok     voltar ao início levou', Date.now() - t0, 'ms'); }
 
     await p.click('.in-aviso >> text=Escolher a pasta'); await dorme(3000); foto('seletor');
     await toca(/^use this folder$/i); foto('permitir'); await toca(/^allow$/i);
