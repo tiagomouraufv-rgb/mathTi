@@ -177,7 +177,7 @@
     raiz = h('div', { id: 'inicio', hidden: true }, h('aside', { class: 'la' }, h('div', { class: 'la-marca' }, foto ? h('img', { src: foto.src, alt: '' }) : null, h('b', null, 'MathTi')),
       h('button', { class: 'la-nova', onclick: nova }, icon(I.mais, 20), 'Nova folha'), h('button', { class: 'la-b', onclick: () => X.openDoc() }, icon(U().IC.open, 20), h('span', null, 'Abrir arquivo')),
       h('nav', { 'aria-label': 'Partes do MathTi' }, nav('inicio', 'Início', I.casa), nav('exemplos', 'Exemplos', I.livro), nav('estante', 'Estante', X.ICO_ESTANTE), nav('copiloto', 'Copiloto', I.estrela, () => X.abreAjuda(''))),
-      h('div', { class: 'la-pe' }, h('button', { class: 'la-b la-sinc', onclick: () => X.openNuvem() }, icon(I.nuvem, 20), h('span', null, 'Sincronização', h('small'))), h('button', { class: 'la-b', onclick: configuracoes }, icon(I.eng, 20), h('span', null, 'Configurações')))), alvo);
+      h('div', { class: 'la-pe' }, h('button', { class: 'la-b la-sinc', 'aria-label': 'Sincronização e atualização', onclick: () => X.openNuvem() }, icon(I.nuvem, 20), h('span', null, 'Sincronização', h('small'))), h('button', { class: 'la-b', 'aria-label': 'Configurações', onclick: configuracoes }, icon(I.eng, 20), h('span', null, 'Configurações')))), alvo);
     document.body.append(raiz); const casa = document.getElementById('hdrInicio'); casa.addEventListener('click', X.abreInicio); casa.hidden = !X.docs.principal; // as janelas extras mostram só a folha delas
     addEventListener('resize', () => X.calculado());
     document.addEventListener('keydown', (e) => { // Esc fecha o que está por cima

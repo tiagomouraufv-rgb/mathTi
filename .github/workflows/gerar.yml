@@ -154,4 +154,6 @@ jobs:
           script: cd android/teste && node simulado.js
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: telas-${{ matrix.api }}, path: android/teste/telas }
+        with:
+          name: telas-${{ matrix.api }}
+          path: android/teste/telas

@@ -120,7 +120,7 @@
     ta.addEventListener('input', () => { if (X.ehResposta(ta.value) && /[}\]]\s*(```)?\s*$/.test(ta.value)) X.recebeResposta(ta.value); });
     ta.addEventListener('paste', () => setTimeout(() => { if (ta.isConnected && ta.value.trim()) X.recebeResposta(ta.value); }, 0)); // colou outra coisa: diz o que falta
     saida.innerHTML = '';
-    if (tem && tem.length) saida.append(h('h2', { class: 'cp-tit' }, 'O que já tenho de parecido'), h('div', { class: 'cp-tem' }, tem.map((i) => h('button', { onclick: i.abre }, h('b', null, i.nome), h('span', null, i.d)))));
+    if (tem && tem.length) saida.append(h('h2', { class: 'cp-tit' }, 'O que já tenho de parecido'), h('div', { class: 'cp-tem' }, tem.map((i) => h('button', { onclick: i.abre }, h('b', null, i.nome), h('span', { html: X.textHTML(i.d) })))));
     saida.append(h('h2', { class: 'cp-tit' }, tem && tem.length ? 'Se não for isso, peça ao Claude' : 'Ainda não tenho esta resposta. Peça ao Claude'), h('ol', { class: 'ex-passos' },
       h('li', null, 'Copie o pedido e mande numa conversa do Claude. ', h('div', { class: 'es-bts' }, bt('Copiar o pedido', () => copyText(p, 'Pedido'), 'primary'), h('a', { class: 'btn small', href: 'https://claude.ai/new', target: '_blank', rel: 'noopener' }, 'Abrir o Claude'))),
       h('li', null, 'Baixe o arquivo .json que ele devolver.'),

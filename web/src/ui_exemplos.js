@@ -33,7 +33,7 @@
     const pinta = () => {
       const q = n(busca.value.trim()); corpo.innerHTML = '';
       const ex = [...X.respostas.ler(), ...FC.EXEMPLOS].filter((e) => !q || casa(q, n([e.nome, e.cat, e.resumo, ...e.chaves].join(' '))));
-      for (const c of [...new Set(ex.map((e) => e.cat))]) corpo.append(h('h2', { class: 'in-h2' }, c), h('div', { class: 'ex-grade' }, ex.filter((e) => e.cat === c).map((e) => h('button', { class: 'ex-item', onclick: () => X.tela('exemplo', e.id) }, h('b', null, e.nome), h('span', null, e.resumo)))));
+      for (const c of [...new Set(ex.map((e) => e.cat))]) corpo.append(h('h2', { class: 'in-h2' }, c), h('div', { class: 'ex-grade' }, ex.filter((e) => e.cat === c).map((e) => h('button', { class: 'ex-item', onclick: () => X.tela('exemplo', e.id) }, h('b', null, e.nome), h('span', { html: X.textHTML(e.resumo) })))));
       const abas = X.ferramentas().map((a) => ({ nome: a.nome, itens: a.itens.filter((i) => !q || casa(q, i.chave)) })).filter((a) => a.itens.length);
       if (abas.length) corpo.append(h('h2', { class: 'in-h2' }, 'Todas as ferramentas'), h('p', { class: 'in-sub' }, 'O que cada botão faz, com um exemplo calculado.'));
       for (const a of abas) corpo.append(h('details', { class: 'fe-aba', open: !!q }, h('summary', null, a.nome, h('small', null, String(a.itens.length))), h('div', { class: 'fe-lista' }, a.itens.map((i) => h('button', { onclick: () => X.tela('ferramenta', i.id), title: i.d }, i.lab)))));
@@ -56,7 +56,7 @@
     const { h } = U(), todos = [...X.respostas.ler(), ...FC.EXEMPLOS], k = todos.findIndex((x) => x.id === id), e = todos[k]; if (!e) return X.tela('exemplos');
     const pv = h('div'), ant = todos[k - 1], prox = todos[k + 1];
     alvo.append(volta(), h('div', { class: 'in-tit' }, h('h1', null, e.nome), h('button', { class: 'btn primary', onclick: () => { X.folhaDe(e.nome, e.regioes); } }, 'Abrir como folha'), e.minha ? h('button', { class: 'btn', onclick: () => { X.respostas.tirar(e); X.tela('exemplos'); } }, 'Apagar') : null),
-      h('p', { class: 'in-sub grande' }, e.resumo), pv, X.explica(e),
+      h('div', { class: 'in-sub grande', html: X.textHTML(e.resumo) }), pv, X.explica(e),
       h('nav', { class: 'ex-nav' }, ant ? h('button', { class: 'btn', onclick: () => X.tela('exemplo', ant.id) }, '← ' + ant.nome) : h('span'), prox ? h('button', { class: 'btn', onclick: () => X.tela('exemplo', prox.id) }, prox.nome + ' →') : null));
     X.previa(pv, e.regioes);
   };
