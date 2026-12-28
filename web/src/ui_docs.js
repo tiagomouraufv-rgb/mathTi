@@ -15,6 +15,7 @@
   };
   const mem = new Map();  // folhas abertas nesta janela, em memória (mantêm resultados e quadros de animação)
   const hist = new Map(); // desfazer/refazer por folha
+  let mexeu = false; // a folha atual mudou desde a última vez que foi guardada
   let cur = null, clip = null, textClip = '', lastWritten = null, warnedSpace = false;
   const newDocId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -28,7 +29,8 @@
     if (!cur) return;
     const st = U().state, js = U().serialize(), t = Date.now();
     if (!ls.set(DOC(cur), js) && !warnedSpace) { warnedSpace = true; U().toast('O aparelho não tem espaço para guardar todas as folhas abertas. Salve as importantes como arquivo (.fcalc) e feche algumas abas.'); }
-    editList((l) => { const e = l.list.find((x) => x.id === cur); if (e) { e.name = st.name; e.t = t; } });
+    editList((l) => { const e = l.list.find((x) => x.id === cur); if (e) { e.name = st.name; e.t = t; if (mexeu || !e.m) e.m = t; } });
+    mexeu = false;
     mem.set(cur, { name: st.name, preset: st.preset, regions: st.regions, tabCache: st.tabCache, myStyle: st.myStyle, packs: X.packsForDoc ? X.packsForDoc() : [], t });
   }
   X.saveCurrent = saveCurrent;
@@ -59,15 +61,15 @@
     renderTabs(); setTitle();
   }
   function switchTo(id) { if (id === cur) return; commitNow(); saveCurrent(); openDoc(id); }
-  function addDoc(doc, win) {
+  function addDoc(doc, win, pasta) {
     const id = newDocId();
     ls.set(DOC(id), JSON.stringify(doc));
-    editList((l) => l.list.push({ id, name: doc.name || 'sem_titulo', win: win || WIN, t: 0 }));
+    editList((l) => l.list.push({ id, name: doc.name || 'sem_titulo', win: win || WIN, t: 0, m: Date.now(), pasta: pasta || '' }));
     return id;
   }
-  X.newTab = function (doc) {
+  X.newTab = function (doc, pasta) {
     commitNow(); saveCurrent();
-    const id = addDoc(doc || { app: 'fcalc', version: 1, name: 'sem_titulo', regions: [{ type: 'math', w: 'third', src: '' }] });
+    const id = addDoc(doc || { app: 'fcalc', version: 1, name: 'sem_titulo', regions: [{ type: 'math', w: 'third', src: '' }] }, null, pasta);
     openDoc(id);
     return id;
   };
@@ -82,19 +84,19 @@
   };
   function closeTab(id) {
     const l = readList(), e = l.list.find((x) => x.id === id); if (!e) return;
-    const nm = e.id === cur ? U().state.name : e.name;
-    const naNuvem = X.nuvemGuarda && X.nuvemGuarda(id, X.docs.ler(id));
-    if (!window.confirm('Fechar a folha “' + (nm || 'sem_titulo') + '”? ' + (naNuvem ? 'Ela continua na sua nuvem: para abrir de novo, toque em Nuvem.' : 'Ela deixa de ficar guardada no aparelho; se quiser mantê-la, toque antes em Salvar (.fcalc).'))) return;
+    if (id === cur) { commitNow(); saveCurrent(); }
+    const fica = !semNada(lerDoc(id)); // uma folha em branco some; as outras ficam na página inicial
     const mine = l.list.filter((x) => x.win === WIN);
     const idx = mine.findIndex((x) => x.id === id);
-    editList((L) => { L.list = L.list.filter((x) => x.id !== id); });
-    ls.del(DOC(id)); mem.delete(id); hist.delete(id);
+    if (fica) { editList((L) => { L.list.find((x) => x.id === id).win = ''; }); U().toast('Folha fechada. Ela continua na página inicial.'); }
+    else { editList((L) => { L.list = L.list.filter((x) => x.id !== id); }); ls.del(DOC(id)); }
+    mem.delete(id); hist.delete(id);
     if (id !== cur) { renderTabs(); return; }
     cur = null;
     const rest = mine.filter((x) => x.id !== id);
     if (rest.length) openDoc(rest[Math.max(0, idx - 1)].id);
     else if (WIN !== 'main') closeWindow();
-    else X.newTab();
+    else { X.newTab(); if (X.abreInicio) X.abreInicio(); }
   }
   function cycle(d) {
     const mine = readList().list.filter((x) => x.win === WIN); if (mine.length < 2) return;
@@ -151,7 +153,7 @@
     const list = h('div', { class: 'dt-list', role: 'tablist' });
     for (const e of l.list) {
       const mineTab = e.win === WIN;
-      if (!mineTab && WIN !== 'main') continue;
+      if (!e.win || (!mineTab && WIN !== 'main')) continue;
       const name = e.id === cur ? U().state.name : e.name;
       if (!mineTab) {
         list.append(h('button', { class: 'dt-tab away', title: 'Aberta em outra janela — toque para trazer de volta', onclick: () => bringBack(e.id) }, icon('<rect x="3" y="5" width="13" height="11" rx="1"/><path d="M8 19h13V8"/>', 14), h('span', null, name || 'sem_titulo')));
@@ -172,7 +174,7 @@
   /* ---------- folhas para a nuvem (ui_nuvem.js) ---------- */
   X.docs = {
     // só as desta janela: cada janela cuida das suas
-    ids: () => readList().list.filter((e) => e.win === WIN).map((e) => e.id),
+    ids: () => readList().list.filter((e) => e.win === WIN || (WIN === 'main' && !e.win)).map((e) => e.id), // e as fechadas, que são da janela principal
     todas: () => readList().list.map((e) => e.id),
     ler(id) { if (id === cur) return JSON.parse(U().serialize()); try { return JSON.parse(ls.get(DOC(id)) || 'null'); } catch (e) { return null; } },
     // põe a versão que veio da nuvem. false: a pessoa está mexendo nesta folha agora
@@ -191,11 +193,40 @@
       commitNow(); saveCurrent();
       id = id || newDocId();
       if (!ls.set(DOC(id), JSON.stringify(doc))) throw new Error('faltou espaço neste aparelho');
-      editList((l) => { if (!l.list.some((x) => x.id === id)) l.list.push({ id, name: doc.name || 'sem_titulo', win: WIN, t: 0 }); });
+      editList((l) => { const e = l.list.find((x) => x.id === id); if (e) { e.win = WIN; e.t = 0; mem.delete(id); } else l.list.push({ id, name: doc.name || 'sem_titulo', win: WIN, t: 0, m: Date.now() }); });
       openDoc(id); return id;
     }
   };
   X.currentDocId = () => cur;
+
+  /* ---------- todas as folhas do aparelho, abertas ou fechadas (página inicial) ---------- */
+  const lerDoc = (id) => X.docs.ler(id);
+  const semNada = (d) => !d || !(d.regions || []).some((r) => (r.type !== 'math' && r.type !== 'text') || String(r.src || '').trim() || (r.postits || []).length);
+  X.folhas = {
+    lista: () => readList().list.map((e) => { const d = lerDoc(e.id); return { id: e.id, nome: e.id === cur ? U().state.name : e.name, m: e.m || e.t || 0, pasta: e.pasta || '', aberta: !!e.win, fora: !!e.win && e.win !== WIN, vazia: semNada(d), doc: d }; }).filter((e) => !e.vazia).sort((a, b) => b.m - a.m),
+    abrir(id) {
+      const e = readList().list.find((x) => x.id === id); if (!e) return;
+      if (e.win && e.win !== WIN) return bringBack(id);
+      if (!e.win) editList((l) => { l.list.find((x) => x.id === id).win = WIN; });
+      if (id !== cur) { commitNow(); saveCurrent(); openDoc(id); }
+    },
+    guardar() { commitNow(); saveCurrent(); },
+    mover(ids, pasta) { editList((l) => { for (const e of l.list) if (ids.includes(e.id)) e.pasta = pasta; }); },
+    renomear(id, nome) {
+      if (id === cur) { U().state.name = nome; document.getElementById('docName').value = nome; U().markDirty(false); commitNow(); saveCurrent(); setTitle(); }
+      else { const d = lerDoc(id); if (!d) return; d.name = nome; ls.set(DOC(id), JSON.stringify(d)); mem.delete(id); editList((l) => { const e = l.list.find((x) => x.id === id); e.name = nome; e.t = 0; }); }
+      renderTabs();
+    },
+    copiar(id) { const e = readList().list.find((x) => x.id === id), d = lerDoc(id); if (d) { d.name = (d.name || 'folha') + ' (cópia)'; addDoc(d, null, e.pasta); editList((l) => { l.list[l.list.length - 1].win = ''; }); } },
+    juntar(doc, pasta, m) { const id = addDoc(doc, null, pasta); editList((l) => { const e = l.list.find((x) => x.id === id); e.win = ''; if (m) e.m = m; }); return id; },
+    // devolve uma função que desfaz
+    apagar(id) {
+      const l = readList(), e = l.list.find((x) => x.id === id), txt = JSON.stringify(lerDoc(id)); if (!e) return null;
+      editList((L) => { L.list = L.list.filter((x) => x.id !== id); }); ls.del(DOC(id)); mem.delete(id); hist.delete(id);
+      if (id === cur) { cur = null; const r = readList().list.find((x) => x.win === WIN); if (r) openDoc(r.id); else X.newTab(); } else renderTabs();
+      return () => { ls.set(DOC(id), txt); editList((L) => L.list.push(Object.assign({}, e, { win: '', t: 0 }))); };
+    }
+  };
 
   /* ---------- desfazer / refazer ---------- */
   let pending = null, restoring = false;
@@ -216,6 +247,7 @@
   }
   let pendingSince = 0;
   X.onChange = function () {
+    if (!restoring) mexeu = true;
     if (X.nuvemMudou) X.nuvemMudou();
     if (restoring || !cur) return;
     // agrupa a digitação em blocos (pausa de 0,7 s ou no máximo 2,5 s de digitação contínua)
@@ -364,6 +396,8 @@
     if (ctrl && k === 'w') return go(() => closeTab(cur));
     if (ctrl && (k === 'tab' || k === 'pagedown' || k === 'pageup')) return go(() => cycle(k === 'pageup' || (k === 'tab' && e.shiftKey) ? -1 : 1));
     if (ctrl && e.shiftKey && k === 'e') return go(() => FC.uiExt.openMarkdown && FC.uiExt.openMarkdown());
+    // com a página inicial aberta, ou num post-it ou na Estante, os atalhos da região não valem
+    if (k !== 'escape' && ((X.noInicio && X.noInicio()) || (k === 'delete' && e.target.closest && e.target.closest('.pi, .es-painel')))) return;
     // desfazer/refazer valem em toda a folha, inclusive na edição de equações e nos formulários dos gráficos
     // (dentro das janelas de diálogo continuam os do sistema)
     const inDialog = !!(e.target && e.target.closest && e.target.closest('.overlay, .tip-pop'));
@@ -420,6 +454,10 @@
       l = readList();
     }
     let mine = l.list.filter((x) => x.win === WIN);
+    if (!mine.length && WIN === 'main' && l.list.some((x) => !x.win)) { // tudo fechado: volta a mais recente
+      const id = l.list.filter((x) => !x.win).sort((a, b) => (b.m || 0) - (a.m || 0))[0].id;
+      editList((L) => { L.list.find((x) => x.id === id).win = WIN; }); l = readList(); mine = l.list.filter((x) => x.win === WIN);
+    }
     if (!mine.length) { addDoc({ app: 'fcalc', version: 1, name: 'sem_titulo', regions: [{ type: 'math', w: 'third', src: '' }] }, WIN); l = readList(); mine = l.list.filter((x) => x.win === WIN); }
     const act = mine.find((x) => x.id === l.active[WIN]) || mine[0];
     openDoc(act.id);

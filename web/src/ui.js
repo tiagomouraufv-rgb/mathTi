@@ -188,6 +188,7 @@
       st.onclick = () => toast(w.slice(0, 3).join(' · '));
     }
     for (const r of state.regions) renderOutput(r);
+    if (FC.uiExt.calculado) FC.uiExt.calculado();
     setBusy(false);
     ms = Math.round(ms);
     $('#stTime').textContent = 'Recalculado em ' + (ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s');
@@ -410,6 +411,7 @@
     const sheet = $('#sheet');
     sheet.innerHTML = '';
     for (const r of state.regions) sheet.append(regionEl(r));
+    if (FC.uiExt.folhaPronta) FC.uiExt.folhaPronta(); // post-its e botões da Estante
     if (!state.regions.length) sheet.append(h('div', { class: 'empty-sheet' }, 'Folha vazia. Use “+ Matemática” abaixo ou um botão da faixa para começar.'));
   }
   function regionEl(r) {
@@ -1033,7 +1035,7 @@
   }
 
   /* ---------- Ajuda ---------- */
-  function openHelp() { $('#help').hidden = false; $('#help .hbody').scrollTop = 0; }
+  function openHelp() { if (FC.uiExt.abreAjuda) return FC.uiExt.abreAjuda(); $('#help').hidden = false; $('#help .hbody').scrollTop = 0; }
 
   /* ---------- Início ---------- */
   function init() {
@@ -1060,16 +1062,18 @@
     });
     FC.uiExt.docsInit();
     FC.uiExt.nuvemInit();
+    FC.uiExt.postitInit(); FC.uiExt.estanteInit(); FC.uiExt.copilotoInit(); FC.uiExt.inicioInit();
     window.addEventListener('beforeunload', autosave);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autosave(); });
   }
   FC.init = init;
-  FC._ui = { live: requestLive, h, $, icon, IC, field, inp, sel, markDirty, saveFile, toast, esc, kt, splitList, originText, state, presetOpts, exportFig, toggleForm, fileBase, addRegion, renderOutput, copyText, bigBtn, insertTool, buildRibbon, recalc, select, TYPE_LABEL, insertRegions, DEFAULTS, serialize, texOf, load, buildSheet, stopEdit, insertAt, startEdit, kt };
+  FC._ui = { live: requestLive, h, $, icon, IC, field, inp, sel, markDirty, saveFile, toast, esc, kt, splitList, originText, state, presetOpts, exportFig, toggleForm, fileBase, addRegion, renderOutput, copyText, bigBtn, insertTool, buildRibbon, recalc, select, TYPE_LABEL, insertRegions, DEFAULTS, serialize, texOf, load, buildSheet, stopEdit, insertAt, startEdit, kt, regionEl, openMyStyle, TOOLS };
   FC.flush = () => { autosave(); return true; };
   FC.back = () => {
     const tp = document.querySelector('.tip-pop'); if (tp) { tp.remove(); return true; }
     const ov = document.querySelector('.overlay'); if (ov) { ov.remove(); return true; }
     if (!$('#help').hidden) { $('#help').hidden = true; return true; }
+    if (FC.uiExt.voltar && FC.uiExt.voltar()) return true;
     if (state.editing) { stopEdit(); return true; }
     const f = document.querySelector('.form:not([hidden])');
     if (f) { f.hidden = true; return true; }
