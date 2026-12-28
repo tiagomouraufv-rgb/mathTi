@@ -13,6 +13,38 @@
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } }
   };
+  /* As folhas abertas ficam no localStorage, que todas as janelas leem na hora. As fechadas vão para o IndexedDB, onde cabe
+     muito mais: 'f' guarda as folhas fechadas; 'lixo', as apagadas há até 30 dias; 'cfg', a pasta escolhida no computador. */
+  let bd = null;
+  const banco = () => bd || (bd = new Promise((ok, ruim) => { const q = indexedDB.open('mathti-folhas', 1); q.onupgradeneeded = () => { for (const s of ['f', 'lixo', 'cfg']) q.result.createObjectStore(s); }; q.onsuccess = () => ok(q.result); q.onerror = () => ruim(q.error); }));
+  const noBanco = async (loja, modo, fn) => { const d = await banco(); return new Promise((ok, ruim) => { const tr = d.transaction(loja, modo), q = fn(tr.objectStore(loja)); tr.oncomplete = () => ok(q && q.result); tr.onerror = tr.onabort = () => ruim(tr.error || new Error('o armazenamento falhou')); }); };
+  X.bd = {
+    pega: (loja, k) => noBanco(loja, 'readonly', (s) => s.get(k)),
+    poe: (loja, k, v) => noBanco(loja, 'readwrite', (s) => s.put(v, k)),
+    tira: (loja, k) => noBanco(loja, 'readwrite', (s) => s.delete(k)),
+    async tudo(loja) { const [ks, vs] = [await noBanco(loja, 'readonly', (s) => s.getAllKeys()), await noBanco(loja, 'readonly', (s) => s.getAll())]; return new Map(ks.map((k, i) => [k, vs[i]])); }
+  };
+  const fechadas = new Map(); // id → texto das folhas fechadas, para ler na hora
+  const texto = (id) => (fechadas.has(id) ? fechadas.get(id) : ls.get(DOC(id)));
+  // grava a folha no lugar certo. O lugar antigo só é limpo depois que o novo confirmou
+  function guarda(id, txt, aberta) {
+    if (aberta) { if (!ls.set(DOC(id), txt)) return false; fechadas.delete(id); X.bd.tira('f', id).catch(() => {}); return true; }
+    if (ls.get(DOC(id)) != null) ls.set(DOC(id), txt);
+    fechadas.set(id, txt);
+    X.bd.poe('f', id, txt).then(() => { if (fechadas.get(id) === txt) ls.del(DOC(id)); }, () => { if (fechadas.has(id) && !ls.set(DOC(id), txt)) U().toast('O aparelho não tem espaço para guardar todas as folhas.'); });
+    return true;
+  }
+  function esquece(id) { fechadas.delete(id); ls.del(DOC(id)); X.bd.tira('f', id).catch(() => {}); }
+  X.docsCarrega = async function () {
+    let b; try { b = await X.bd.tudo('f'); } catch (e) { return; }
+    for (const e of readList().list) {
+      const local = ls.get(DOC(e.id));
+      if (e.win) { if (local == null && b.has(e.id)) ls.set(DOC(e.id), b.get(e.id)); fechadas.delete(e.id); continue; }
+      if (local != null) guarda(e.id, local, false); else if (b.has(e.id)) fechadas.set(e.id, b.get(e.id));
+    }
+    try { for (const [id, x] of await X.bd.tudo('lixo')) if (Date.now() - x.quando > 30 * 864e5) X.bd.tira('lixo', id); } catch (e) { /* fica para a próxima */ }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  };
   const mem = new Map();  // folhas abertas nesta janela, em memória (mantêm resultados e quadros de animação)
   const hist = new Map(); // desfazer/refazer por folha
   let mexeu = false; // a folha atual mudou desde a última vez que foi guardada
@@ -52,7 +84,7 @@
       U().buildRibbon(); U().buildSheet(); U().recalc();
     } else {
       let doc = null;
-      try { doc = JSON.parse(ls.get(DOC(id)) || 'null'); } catch (err) { doc = null; }
+      try { doc = JSON.parse(texto(id) || 'null'); } catch (err) { doc = null; }
       cur = id;
       try { U().load(doc && doc.regions ? doc : FC.EXAMPLE()); } catch (err) { U().load(FC.EXAMPLE()); U().toast('Não consegui abrir esta folha: ' + err.message); }
     }
@@ -61,10 +93,11 @@
     renderTabs(); setTitle();
   }
   function switchTo(id) { if (id === cur) return; commitNow(); saveCurrent(); openDoc(id); }
-  function addDoc(doc, win, pasta) {
-    const id = newDocId();
-    ls.set(DOC(id), JSON.stringify(doc));
-    editList((l) => l.list.push({ id, name: doc.name || 'sem_titulo', win: win || WIN, t: 0, m: Date.now(), pasta: pasta || '' }));
+  // win: a janela; null, esta; '', fica fechada
+  function addDoc(doc, win, pasta, m, id) {
+    id = id || newDocId(); win = win == null ? WIN : win;
+    if (!guarda(id, JSON.stringify(doc), !!win)) throw new Error('faltou espaço neste aparelho');
+    editList((l) => l.list.push({ id, name: doc.name || 'sem_titulo', win, t: 0, m: m || Date.now(), pasta: pasta || '' }));
     return id;
   }
   X.newTab = function (doc, pasta) {
@@ -88,8 +121,8 @@
     const fica = !semNada(lerDoc(id)); // uma folha em branco some; as outras ficam na página inicial
     const mine = l.list.filter((x) => x.win === WIN);
     const idx = mine.findIndex((x) => x.id === id);
-    if (fica) { editList((L) => { L.list.find((x) => x.id === id).win = ''; }); U().toast('Folha fechada. Ela continua na página inicial.'); }
-    else { editList((L) => { L.list = L.list.filter((x) => x.id !== id); }); ls.del(DOC(id)); }
+    if (fica) { editList((L) => { L.list.find((x) => x.id === id).win = ''; }); guarda(id, texto(id), false); U().toast('Folha fechada. Ela continua na página inicial.'); }
+    else { editList((L) => { L.list = L.list.filter((x) => x.id !== id); }); esquece(id); }
     mem.delete(id); hist.delete(id);
     if (id !== cur) { renderTabs(); return; }
     cur = null;
@@ -171,61 +204,80 @@
   }
   X.renderTabs = renderTabs;
 
-  /* ---------- folhas para a nuvem (ui_nuvem.js) ---------- */
+  /* ---------- folhas para a sincronização (ui_nuvem.js) ---------- */
+  const mexendo = () => { const a = document.activeElement; return !!(pending || U().state.editing || document.querySelector('.pi.editando') || (a && a.matches('input, textarea, select') && a.closest('main, header') && !a.closest('#inicio'))); };
+  function solta(id) { // a folha saiu da lista: se era a da tela, abre outra
+    editList((L) => { L.list = L.list.filter((x) => x.id !== id); }); esquece(id); mem.delete(id); hist.delete(id);
+    if (id === cur) { cur = null; pending = null; const r = readList().list.find((x) => x.win === WIN); if (r) openDoc(r.id); else X.newTab(); } else renderTabs();
+  }
+  const praLixeira = (id) => { const e = readList().list.find((x) => x.id === id), txt = id === cur ? U().serialize() : texto(id); return X.bd.poe('lixo', id, { txt, nome: e.name, m: e.m, pasta: e.pasta || '', quando: Date.now() }); };
   X.docs = {
-    // só as desta janela: cada janela cuida das suas
-    ids: () => readList().list.filter((e) => e.win === WIN || (WIN === 'main' && !e.win)).map((e) => e.id), // e as fechadas, que são da janela principal
+    principal: WIN === 'main',
+    // só as desta janela: cada janela cuida das suas; as fechadas são da janela principal
+    ids: () => readList().list.filter((e) => e.win === WIN || (WIN === 'main' && !e.win)).map((e) => e.id),
     todas: () => readList().list.map((e) => e.id),
-    ler(id) { if (id === cur) return JSON.parse(U().serialize()); try { return JSON.parse(ls.get(DOC(id)) || 'null'); } catch (e) { return null; } },
-    // põe a versão que veio da nuvem. false: a pessoa está mexendo nesta folha agora
-    trocar(id, doc) {
-      const a = document.activeElement;
-      if (id === cur && (pending || U().state.editing || (a && a.matches('input, textarea, select') && a.closest('main, header')))) return false;
-      if (!ls.set(DOC(id), JSON.stringify(doc))) throw new Error('faltou espaço neste aparelho');
-      mem.delete(id); editList((l) => { const e = l.list.find((x) => x.id === id); if (e) { e.name = doc.name || 'sem_titulo'; e.t = 0; } });
+    noFichario: () => readList().list.map((e) => ({ id: e.id, pasta: e.pasta || '' })),
+    arquivar(onde) { editList((l) => { for (const e of l.list) if (e.id in onde) e.pasta = onde[e.id]; }); },
+    texto: (id) => (id === cur ? U().serialize() : texto(id)),
+    ler(id) { try { return JSON.parse(X.docs.texto(id) || 'null'); } catch (e) { return null; } },
+    // põe a versão que veio de fora. false: a pessoa está mexendo nesta folha agora
+    trocar(id, doc, m) {
+      if (id === cur && mexendo()) return false;
+      const e = readList().list.find((x) => x.id === id);
+      if (!guarda(id, JSON.stringify(doc), !!(e && e.win))) throw new Error('faltou espaço neste aparelho');
+      mem.delete(id); editList((l) => { const x = l.list.find((y) => y.id === id); if (x) { x.name = doc.name || 'sem_titulo'; x.t = 0; x.m = m || Date.now(); } });
       if (id !== cur) { hist.delete(id); renderTabs(); return true; }
       openDoc(id);
       const H = hist.get(id), s = snap(); if (H && H.stack[H.idx] !== s) { H.stack = H.stack.slice(0, H.idx + 1); H.stack.push(s); H.idx = H.stack.length - 1; updateUndoBtns(); } // desfazer volta à de antes
       return true;
     },
-    // abre numa aba nova; com o número da nuvem, a aba e a folha de lá são a mesma
-    juntar(doc, id) {
-      commitNow(); saveCurrent();
-      id = id || newDocId();
-      if (!ls.set(DOC(id), JSON.stringify(doc))) throw new Error('faltou espaço neste aparelho');
-      editList((l) => { const e = l.list.find((x) => x.id === id); if (e) { e.win = WIN; e.t = 0; mem.delete(id); } else l.list.push({ id, name: doc.name || 'sem_titulo', win: WIN, t: 0, m: Date.now() }); });
-      openDoc(id); return id;
-    }
+    // folha que veio de outro aparelho: entra fechada, com o mesmo número
+    receber: (id, doc, pasta, m) => addDoc(doc, '', pasta, m, id),
+    // a outra versão de uma folha mudada nos dois aparelhos: abre numa aba
+    juntar(doc, pasta) { commitNow(); saveCurrent(); const id = addDoc(doc, null, pasta); openDoc(id); return id; },
+    // apagada em outro aparelho: vai para a lixeira deste
+    async tirar(id) { if (id === cur && mexendo()) return false; await praLixeira(id); solta(id); return true; }
   };
   X.currentDocId = () => cur;
 
   /* ---------- todas as folhas do aparelho, abertas ou fechadas (página inicial) ---------- */
   const lerDoc = (id) => X.docs.ler(id);
   const semNada = (d) => !d || !(d.regions || []).some((r) => (r.type !== 'math' && r.type !== 'text') || String(r.src || '').trim() || (r.postits || []).length);
+  const lidas = new Map(); // id → { txt, doc }: a página inicial não relê o que não mudou
+  const leve = (id) => { const txt = X.docs.texto(id), v = lidas.get(id); if (v && v.txt === txt) return v.doc; let doc = null; try { doc = JSON.parse(txt || 'null'); } catch (e) { /* não abre */ } lidas.set(id, { txt, doc }); return doc; };
   X.folhas = {
-    lista: () => readList().list.map((e) => { const d = lerDoc(e.id); return { id: e.id, nome: e.id === cur ? U().state.name : e.name, m: e.m || e.t || 0, pasta: e.pasta || '', aberta: !!e.win, fora: !!e.win && e.win !== WIN, vazia: semNada(d), doc: d }; }).filter((e) => !e.vazia).sort((a, b) => b.m - a.m),
+    lista: () => readList().list.map((e) => { const d = leve(e.id); return { id: e.id, nome: e.id === cur ? U().state.name : e.name, m: e.m || e.t || 0, pasta: e.pasta || '', aberta: !!e.win, fora: !!e.win && e.win !== WIN, vazia: semNada(d), doc: d }; }).filter((e) => !e.vazia).sort((a, b) => b.m - a.m),
     abrir(id) {
       const e = readList().list.find((x) => x.id === id); if (!e) return;
       if (e.win && e.win !== WIN) return bringBack(id);
-      if (!e.win) editList((l) => { l.list.find((x) => x.id === id).win = WIN; });
+      if (!e.win) { if (!guarda(id, texto(id), true)) return U().toast('Faltou espaço para abrir mais uma folha. Feche algumas abas; elas continuam na página inicial.'); editList((l) => { l.list.find((x) => x.id === id).win = WIN; }); }
       if (id !== cur) { commitNow(); saveCurrent(); openDoc(id); }
     },
     guardar() { commitNow(); saveCurrent(); },
-    mover(ids, pasta) { editList((l) => { for (const e of l.list) if (ids.includes(e.id)) e.pasta = pasta; }); },
+    mover(ids, pasta) { editList((l) => { for (const e of l.list) if (ids.includes(e.id)) e.pasta = pasta; }); if (X.nuvemMudou) X.nuvemMudou(); },
     renomear(id, nome) {
       if (id === cur) { U().state.name = nome; document.getElementById('docName').value = nome; U().markDirty(false); commitNow(); saveCurrent(); setTitle(); }
-      else { const d = lerDoc(id); if (!d) return; d.name = nome; ls.set(DOC(id), JSON.stringify(d)); mem.delete(id); editList((l) => { const e = l.list.find((x) => x.id === id); e.name = nome; e.t = 0; }); }
-      renderTabs();
+      else { const d = lerDoc(id); if (!d) return; d.name = nome; guarda(id, JSON.stringify(d), !!readList().list.find((x) => x.id === id).win); mem.delete(id); editList((l) => { const e = l.list.find((x) => x.id === id); e.name = nome; e.t = 0; }); }
+      renderTabs(); if (X.nuvemMudou) X.nuvemMudou();
     },
-    copiar(id) { const e = readList().list.find((x) => x.id === id), d = lerDoc(id); if (d) { d.name = (d.name || 'folha') + ' (cópia)'; addDoc(d, null, e.pasta); editList((l) => { l.list[l.list.length - 1].win = ''; }); } },
-    juntar(doc, pasta, m) { const id = addDoc(doc, null, pasta); editList((l) => { const e = l.list.find((x) => x.id === id); e.win = ''; if (m) e.m = m; }); return id; },
-    // devolve uma função que desfaz
-    apagar(id) {
-      const l = readList(), e = l.list.find((x) => x.id === id), txt = JSON.stringify(lerDoc(id)); if (!e) return null;
-      editList((L) => { L.list = L.list.filter((x) => x.id !== id); }); ls.del(DOC(id)); mem.delete(id); hist.delete(id);
-      if (id === cur) { cur = null; const r = readList().list.find((x) => x.win === WIN); if (r) openDoc(r.id); else X.newTab(); } else renderTabs();
-      return () => { ls.set(DOC(id), txt); editList((L) => L.list.push(Object.assign({}, e, { win: '', t: 0 }))); };
+    copiar(id) { const e = readList().list.find((x) => x.id === id), d = lerDoc(id); if (d) { d.name = (d.name || 'folha') + ' (cópia)'; addDoc(d, '', e.pasta); if (X.nuvemMudou) X.nuvemMudou(); } },
+    juntar(doc, pasta, m) { const id = addDoc(doc, '', pasta, m); if (X.nuvemMudou) X.nuvemMudou(); return id; },
+    // vai para a lixeira daqui e some dos outros aparelhos. Devolve uma função que desfaz
+    async apagar(id) {
+      if (!readList().list.some((x) => x.id === id)) return null;
+      if (id === cur) { commitNow(); saveCurrent(); }
+      await praLixeira(id); if (X.nuvemApagou) X.nuvemApagou(id); solta(id);
+      return () => X.lixeira.volta(id);
     }
+  };
+  X.lixeira = {
+    async lista() { try { return [...await X.bd.tudo('lixo')].map(([id, x]) => Object.assign({ id }, x)).sort((a, b) => b.quando - a.quando); } catch (e) { return []; } },
+    async volta(id) {
+      const x = await X.bd.pega('lixo', id); if (!x) return;
+      if (!readList().list.some((e) => e.id === id)) addDoc(JSON.parse(x.txt), '', x.pasta, x.m, id);
+      await X.bd.tira('lixo', id); if (X.nuvemVoltou) X.nuvemVoltou(id);
+    },
+    esvazia: async () => { for (const id of (await X.bd.tudo('lixo')).keys()) await X.bd.tira('lixo', id); }
   };
 
   /* ---------- desfazer / refazer ---------- */
@@ -456,6 +508,7 @@
     let mine = l.list.filter((x) => x.win === WIN);
     if (!mine.length && WIN === 'main' && l.list.some((x) => !x.win)) { // tudo fechado: volta a mais recente
       const id = l.list.filter((x) => !x.win).sort((a, b) => (b.m || 0) - (a.m || 0))[0].id;
+      guarda(id, texto(id) || 'null', true);
       editList((L) => { L.list.find((x) => x.id === id).win = WIN; }); l = readList(); mine = l.list.filter((x) => x.win === WIN);
     }
     if (!mine.length) { addDoc({ app: 'fcalc', version: 1, name: 'sem_titulo', regions: [{ type: 'math', w: 'third', src: '' }] }, WIN); l = readList(); mine = l.list.filter((x) => x.win === WIN); }
@@ -473,7 +526,7 @@
     });
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tip-pop')) closePop(); }, true);
     window.addEventListener('focus', refreshFromStorage);
-    window.addEventListener('storage', (e) => { if (e.key === LIST) refreshFromStorage(); });
+    window.addEventListener('storage', (e) => { if (e.key === LIST) { if (WIN === 'main') X.docsCarrega().then(refreshFromStorage); else refreshFromStorage(); } });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshFromStorage(); else { commitNow(); saveCurrent(); } });
     window.addEventListener('pagehide', () => { if (WIN !== 'main') releaseWindow(); else saveCurrent(); });
     updateUndoBtns();

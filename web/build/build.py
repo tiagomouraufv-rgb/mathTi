@@ -34,8 +34,8 @@ libs += '<script>window.gifenc = (function () { var exports = {}; var module = {
 # drcloud.js é um módulo, igual ao dos outros apps (cópia de ibis/estudo/comum/drcloud.js): aqui vira script comum
 nuvem = '<script>(function () {\n' + js_safe(re.sub(r'^export ', '', (SRC / 'drcloud.js').read_text(encoding='utf-8'), flags=re.M)) + 'FC.criarDrCloud = criarDrCloud; FC.sha256 = sha256;\n})();</script>\n'
 app = ''.join('<script>' + js_safe((SRC / f).read_text(encoding='utf-8')) + '</script>\n'
-              for f in ['engine.js', 'prog.js', 'plots.js', 'data.js', 'optics.js', 'packs.js', 'compute.js', 'translate.js', 'example.js', 'ui_data.js', 'ui_optics.js', 'ui_packs.js', 'markdown.js', 'help_tools.js', 'ui_docs.js', 'ui_files.js', 'ui_text.js', 'ui_plots.js', 'ui_drag.js', 'ui_eqfit.js', 'ui_nuvem.js', 'ui_previa.js', 'exemplos.js', 'ui_exemplos.js', 'ui_postit.js', 'ui_estante.js', 'ui_copiloto.js', 'ui_inicio.js', 'anim.js', 'ui.js'])
-i = app.index('<script>/* MathTi 0.9.9 — folhas na nuvem')
+              for f in ['engine.js', 'prog.js', 'plots.js', 'data.js', 'optics.js', 'packs.js', 'compute.js', 'translate.js', 'example.js', 'ui_data.js', 'ui_optics.js', 'ui_packs.js', 'markdown.js', 'help_tools.js', 'ui_docs.js', 'ui_files.js', 'ui_text.js', 'ui_plots.js', 'ui_drag.js', 'ui_eqfit.js', 'ui_pasta.js', 'ui_nuvem.js', 'ui_previa.js', 'exemplos.js', 'ui_exemplos.js', 'ui_postit.js', 'ui_estante.js', 'ui_copiloto.js', 'ui_inicio.js', 'anim.js', 'ui.js'])
+i = app.index('<script>/* MathTi 0.10 — a segunda cópia')
 app = app[:i] + nuvem + app[i:]
 # versão Python da biblioteca de óptica (usada pela exportação)
 app = '<script>window.FC = window.FC || {}; FC.PY_OPTICS = ' + js_safe(json.dumps((SRC / 'optics_py.txt').read_text(encoding='utf-8'))) + '; FC.DEMO_PACK = ' + js_safe(json.dumps((SRC / 'pacote_exemplo.fpack').read_text(encoding='utf-8'))) + ';</script>\n' + app

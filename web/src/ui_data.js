@@ -254,7 +254,7 @@
     U().state.materials = Array.isArray(lib) ? lib : SEED.slice();
   }
   function saveLibrary() {
-    try { localStorage.setItem('fcalc.materials', JSON.stringify(U().state.materials)); } catch (e) { /* sem armazenamento */ }
+    try { localStorage.setItem('fcalc.materials', JSON.stringify(U().state.materials)); if (FC.uiExt.nuvemMudou) FC.uiExt.nuvemMudou(); } catch (e) { /* sem armazenamento */ }
     U().markDirty();
   }
   function mergeMaterials(list) {

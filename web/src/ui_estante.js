@@ -4,7 +4,7 @@
 (function () {
   const FC = window.FC, X = FC.uiExt, U = () => FC._ui, KV = 'fcalc.estante';
   const le = () => { try { return JSON.parse(localStorage.getItem(KV) || '[]'); } catch (e) { return []; } };
-  const grava = (l) => { try { localStorage.setItem(KV, JSON.stringify(l)); return true; } catch (e) { U().toast('Não coube no aparelho.'); return false; } };
+  const grava = (l) => { try { localStorage.setItem(KV, JSON.stringify(l)); X.nuvemMudou(); return true; } catch (e) { U().toast('Não coube no aparelho.'); return false; } };
   X.estante = { ler: le, gravar: grava };
   const ICO = '<path d="M7 3h10v18l-5-4-5 4z"/>', LIVROS = '<path d="M5 4h4v16H5zM9 4h4v16H9z"/><path d="M14.5 5l3.8-1 4 15.2-3.8 1z"/>';
   const limpa = (r) => { const o = {}; for (const k in r) if (!k.startsWith('_') && k !== 'id' && k !== 'postits') o[k] = r[k]; return JSON.parse(JSON.stringify(o)); };

@@ -10,8 +10,8 @@ android {
         applicationId "com.tiago.folhadecalculo"
         minSdk 26
         targetSdk 36
-        versionCode 20
-        versionName "0.9.9"
+        versionCode 21
+        versionName "0.10.0"
         // certificado do Dr Cloud verdadeiro (SHA-256). Os testes usam o da chave de teste
         resValue 'string', 'drcloud_certificado', System.getenv('DRCLOUD_CERTIFICADO') ?: '7a3027603118372e858a62a24bbdf0485a3d20c735dc3b220c24e68d5afd5af0'
     }

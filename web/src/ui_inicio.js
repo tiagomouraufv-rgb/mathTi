@@ -4,7 +4,7 @@
 (function () {
   const FC = window.FC, X = FC.uiExt, U = () => FC._ui;
   const le = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
-  const grava = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { U().toast('Não coube no aparelho.'); } };
+  const grava = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); X.nuvemMudou(); } catch (e) { U().toast('Não coube no aparelho.'); } };
   const pastas = () => le('fcalc.pastas', []);
   const CORES = ['#1f5fae', '#1d6b3a', '#b45309', '#a3324a', '#5b4a9e', '#0f6e7a'];
   const I = {
@@ -50,7 +50,7 @@
     d.foot.append(X.dialogBtn('Nova pasta', () => { d.close(); novaPasta((id) => X.folhas.mover([f.id], id)); }));
   }
   function linha(f, ps) {
-    const { h, icon, IC } = U(), p = ps.find((x) => x.id === f.pasta), m = h('button', { class: 'ib', 'aria-label': 'Opções de ' + f.nome, onclick: () => menu(m, [['Abrir', () => abre(f.id)], ['Mudar o nome', () => pedeNome('Mudar o nome', f.nome, (v) => { X.folhas.renomear(f.id, v); X.tela(tela, arg); })], ['Mover para uma pasta', () => mover(f)], ['Duplicar', () => { X.folhas.copiar(f.id); X.tela(tela, arg); }], ['Apagar', () => { const z = X.folhas.apagar(f.id); X.tela(tela, arg); if (z) X.avisoDesfazer('“' + f.nome + '” apagada.', () => { z(); X.tela(tela, arg); }); }, 'danger']]) }, icon(I.menu));
+    const { h, icon, IC } = U(), p = ps.find((x) => x.id === f.pasta), m = h('button', { class: 'ib', 'aria-label': 'Opções de ' + f.nome, onclick: () => menu(m, [['Abrir', () => abre(f.id)], ['Mudar o nome', () => pedeNome('Mudar o nome', f.nome, (v) => { X.folhas.renomear(f.id, v); X.tela(tela, arg); })], ['Mover para uma pasta', () => mover(f)], ['Duplicar', () => { X.folhas.copiar(f.id); X.tela(tela, arg); }], ['Apagar', async () => { let z; try { z = await X.folhas.apagar(f.id); } catch (e) { return U().toast('Não consegui apagar: ' + e.message); } X.tela(tela, arg); if (z) X.avisoDesfazer('“' + f.nome + '” foi para a lixeira.', async () => { await z(); X.tela(tela, arg); }); }, 'danger']]) }, icon(I.menu));
     return h('div', { class: 'fo-linha' }, h('button', { class: 'fo-abre', onclick: () => abre(f.id) }, icon(IC.file, 20), h('span', { class: 'fo-n' }, h('b', null, f.nome || 'sem_titulo'), h('small', null, lembra(f.doc))), h('span', { class: 'fo-p' }, p ? [h('i', { style: 'background:' + p.cor }), p.nome] : ''), h('time', null, quando(f.m))), m);
   }
 
@@ -76,6 +76,7 @@
     mini = h('div', { class: 'co-mini', 'aria-hidden': 'true' });
     const cont = ult ? h('button', { class: 'co', onclick: () => abre(ult.id) }, h('span', { class: 'co-txt' }, h('small', null, 'Continuar'), h('b', null, ult.nome || 'sem_titulo'), h('span', null, 'Você escreveu ' + quando(ult.m)), h('em', null, 'Abrir a folha →')), mini)
       : h('button', { class: 'co', onclick: nova }, h('span', { class: 'co-txt' }, h('small', null, 'Começar'), h('b', null, 'Sua primeira folha'), h('span', null, 'Ela é guardada sozinha neste aparelho.'), h('em', null, 'Nova folha →')));
+    avisoCopias(el);
     const cv = h('canvas', { width: 220, height: 220, 'aria-hidden': 'true' });
     el.append(h('div', { class: 'in-topo' }, cont, h('button', { class: 'co exs', onclick: () => X.tela('exemplos') }, cv, h('span', { class: 'co-txt' }, h('b', null, 'Exemplos'), h('span', null, 'Tudo o que o MathTi faz, um assunto por página, com explicação a fundo.'), h('em', null, 'Ver os exemplos →')))));
     vortice(cv);
@@ -86,7 +87,24 @@
       h('div', { class: 'pa-grade' }, ps.map((p) => { const l = cont2(p.id); return h('button', { class: 'pa', style: '--c:' + p.cor, onclick: () => X.tela('pasta', p.id) }, h('span', { class: 'pa-ic' }, icon(I.pasta, 26)), h('b', null, p.nome), h('small', null, l.length + (l.length === 1 ? ' folha' : ' folhas') + (l[0] ? ' · ' + quando(l[0].m) : ''))); }),
         ps.length ? null : h('button', { class: 'pa vazia', onclick: () => novaPasta() }, h('b', null, 'Criar a primeira pasta'), h('small', null, 'Uma por disciplina, artigo ou montagem'))));
     const lista = h('div', { class: 'fo-lista' }), pinta = () => { filtro = todas.value; const q = X.semAcento(filtro.trim()); lista.innerHTML = ''; const v = fs.filter((f) => !q || X.semAcento([f.nome, ...f.doc.regions.map((r) => r.src || '')].join(' ')).includes(q)); lista.append(...v.map((f) => linha(f, ps))); if (!v.length) lista.append(h('p', { class: 'in-sub' }, q ? 'Nenhuma folha com essas palavras.' : 'Nenhuma folha ainda.')); };
-    todas.addEventListener('input', pinta); el.append(h('div', { class: 'in-tit' }, h('h2', null, 'Folhas recentes'), todas), lista); pinta();
+    todas.addEventListener('input', pinta); el.append(h('div', { class: 'in-tit' }, h('h2', null, 'Folhas recentes'), todas), lista, h('button', { class: 'in-volta lixo', onclick: () => X.tela('lixeira') }, 'Lixeira')); pinta();
+  }
+  // enquanto faltar a nuvem ou a pasta, um aviso discreto no alto
+  function avisoCopias(el) {
+    const { h } = U(), s = X.sincSituacao(), fl = [];
+    if (s.pasta.quem === 'toque') return el.append(h('div', { class: 'in-aviso' }, h('span', null, 'O navegador precisa de um toque para voltar a gravar na pasta “' + s.pasta.nome + '”.'), X.dialogBtn('Liberar a pasta', X.liberaPasta, 'primary')));
+    if (le('fcalc.semAviso', false)) return;
+    if (!s.nuvem.ligado && s.podeNuvem) fl.push(['Ligar o Dr Cloud', X.openNuvem]);
+    if (!s.pasta.ligado && s.podePasta) fl.push(['Escolher a pasta', async () => { const m = await X.ligaPasta(); U().toast(m || 'Pronto: cada folha também fica na pasta.'); if (aberta()) X.tela(tela, arg); }]);
+    if (!fl.length) return;
+    el.append(h('div', { class: 'in-aviso' }, h('span', null, fl.length > 1 ? 'Suas folhas estão só dentro do MathTi. Guarde uma cópia numa pasta deste aparelho e outra na sua nuvem.' : s.nuvem.ligado ? 'Falta a segunda cópia, numa pasta deste aparelho.' : 'O Dr Cloud está desligado neste aparelho.'),
+      fl.map(([t, fn]) => X.dialogBtn(t, fn, 'primary')), h('button', { class: 'linkbtn', onclick: () => { grava('fcalc.semAviso', true); X.tela(tela, arg); } }, 'Agora não')));
+  }
+  async function telaLixeira(el) {
+    const { h } = U(), l = await X.lixeira.lista();
+    el.append(h('button', { class: 'in-volta', onclick: () => X.tela('inicio') }, '← Início'), h('div', { class: 'in-tit' }, h('h1', null, 'Lixeira'), l.length ? X.dialogBtn('Esvaziar', async () => { if (window.confirm('Apagar de vez ' + l.length + (l.length === 1 ? ' folha' : ' folhas') + ' deste aparelho? Não dá para desfazer.')) { await X.lixeira.esvazia(); X.tela('lixeira'); } }) : null),
+      h('p', { class: 'in-sub' }, 'As folhas apagadas ficam aqui por 30 dias. Voltar uma folha a traz também nos outros aparelhos.'),
+      h('div', { class: 'fo-lista' }, l.length ? l.map((f) => h('div', { class: 'fo-linha lx' }, h('span', { class: 'fo-n' }, h('b', null, f.nome || 'sem_titulo'), h('small', null, 'Apagada ' + quando(f.quando))), X.dialogBtn('Voltar', async () => { await X.lixeira.volta(f.id); X.tela('lixeira'); U().toast('“' + f.nome + '” voltou.'); }))) : h('p', { class: 'in-sub' }, 'Vazia.')));
   }
   function telaPasta(el, id) {
     const { h, icon } = U(), ps = pastas(), p = ps.find((x) => x.id === id); if (!p) return X.tela('inicio');
@@ -96,26 +114,26 @@
   }
 
   /* ---------- sincronização e configurações ---------- */
-  const nuvemLigada = () => !!le('fcalc.nuvem', {}).ligado;
-  function sincronizacao() {
-    const { h } = U(), d = X.dialog('Sincronização', 560), op = (t, s, bt, on) => h('div', { class: 'si' + (on ? ' on' : '') }, h('span', null, h('b', null, t), h('small', null, s)), bt);
-    d.body.append(h('p', null, 'Escolha por onde as folhas passam de um aparelho para o outro.'),
-      op('Dr Cloud', nuvemLigada() ? 'Ligado. As folhas sobem sozinhas.' : 'A sua nuvem, nos celulares. Desligado.', X.dialogBtn(nuvemLigada() ? 'Abrir' : 'Ligar', () => { d.close(); X.openNuvem(); }, 'primary'), nuvemLigada()),
-      op('Google Drive', 'Ainda não existe no MathTi.'), op('Syncthing', 'Ainda não existe no MathTi.'));
+  function resumoSinc() {
+    const s = X.sincSituacao(), n = s.nuvem, p = s.pasta;
+    if ((n.ligado && n.quem === 'erro') || (p.ligado && /erro|toque/.test(p.quem))) return 'precisa de atenção';
+    return n.ligado && p.ligado ? 'Dr Cloud e pasta' : n.ligado ? 'só Dr Cloud' : p.ligado ? 'só pasta' : 'desligada';
   }
+  X.sincMudou = () => { const s = raiz && raiz.querySelector('.la-sinc small'); if (s) s.textContent = resumoSinc(); };
   function configuracoes() {
     const { h } = U(), d = X.dialog('Configurações', 620), ini = h('select', null, h('option', { value: 'inicio' }, 'Na página inicial'), h('option', { value: 'folha' }, 'Na última folha')); ini.value = le('fcalc.abrirem', 'inicio'); ini.addEventListener('change', () => grava('fcalc.abrirem', ini.value));
     const li = (t, s, c) => h('div', { class: 'si' }, h('span', null, h('b', null, t), h('small', null, s)), c), vai = (fn) => () => { d.close(); fn(); };
     d.body.append(li('Ao abrir o MathTi', 'Onde o app começa.', ini),
-      li('Copiloto', FC.IA ? 'Ligado ao Claude.' : 'Usa os exemplos do app e o caminho de copiar e colar.', X.dialogBtn('Abrir', vai(() => X.abreAjuda('')))),
+      li('Copiloto', 'Usa os exemplos do app e as respostas que você trouxer do Claude.', X.dialogBtn('Abrir', vai(() => X.abreAjuda('')))),
       li('Meu estilo de figura', 'Largura, fonte e proporção dos gráficos.', X.dialogBtn('Editar', vai(U().openMyStyle))),
       li('Pacotes de extensão', 'Instalar, ligar e desligar.', X.dialogBtn('Abrir', vai(X.openPackManager))),
-      li('Cópia de segurança', 'Um arquivo com todas as folhas, as pastas e a Estante.', X.dialogBtn('Salvar', copia)),
+      li('Cópia de segurança', 'Um arquivo com todas as folhas, as pastas, a Estante e as respostas do copiloto.', X.dialogBtn('Salvar', copia)),
       li('Voltar uma cópia', 'Junta o que está no arquivo com o que já existe aqui.', X.dialogBtn('Escolher', volta_)),
+      li('Sincronização', 'Dr Cloud e pasta neste aparelho.', X.dialogBtn('Abrir', vai(X.openNuvem))),
       li('Atualização', 'MathTi ' + FC.VERSION, X.dialogBtn('Procurar', vai(X.openNuvem))));
   }
   function copia() {
-    X.folhas.guardar(); const o = { app: 'mathti-copia', versao: 1, em: new Date().toISOString(), pastas: pastas(), estante: X.estante.ler(), folhas: X.folhas.lista().map((f) => ({ nome: f.nome, m: f.m, pasta: f.pasta, doc: f.doc })) }, d = new Date(), z = (n) => String(n).padStart(2, '0');
+    X.folhas.guardar(); const o = { app: 'mathti-copia', versao: 1, em: new Date().toISOString(), pastas: pastas(), estante: X.estante.ler(), respostas: X.respostas.ler(), folhas: X.folhas.lista().map((f) => ({ nome: f.nome, m: f.m, pasta: f.pasta, doc: f.doc })) }, d = new Date(), z = (n) => String(n).padStart(2, '0');
     U().saveFile('MathTi_copia_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '.json', 'application/json', JSON.stringify(o));
   }
   function volta_() {
@@ -124,6 +142,7 @@
         const o = JSON.parse(await i.files[0].text()); if (o.app !== 'mathti-copia' || !Array.isArray(o.folhas)) throw new Error('não é uma cópia do MathTi');
         const ps = pastas(); for (const p of o.pastas || []) if (!ps.some((x) => x.id === p.id)) ps.push(p); grava('fcalc.pastas', ps);
         const es = X.estante.ler(); for (const e of o.estante || []) if (!es.some((x) => x.id === e.id)) es.push(e); X.estante.gravar(es);
+        for (const e of [...(o.respostas || [])].reverse()) X.respostas.por(e);
         const tem = new Set(X.folhas.lista().map((f) => JSON.stringify(f.doc.regions))); let n = 0;
         for (const f of o.folhas) if (f.doc && Array.isArray(f.doc.regions) && !tem.has(JSON.stringify(f.doc.regions))) { X.folhas.juntar(f.doc, f.pasta, f.m); n++; }
         U().toast(n + (n === 1 ? ' folha voltou.' : ' folhas voltaram.')); if (aberta()) X.tela('inicio');
@@ -137,9 +156,16 @@
     tela = t; arg = a == null ? null : a; if (!raiz) return; const estava = aberta(); raiz.hidden = false; document.body.classList.add('no-inicio');
     if (!estava) { X.folhas.guardar(); X.fechaEstante(); }
     alvo.innerHTML = ''; const c = U().h('div', { class: 'in-pag t-' + t }); alvo.append(c); alvo.scrollTop = 0;
-    ({ inicio: telaInicio, pasta: telaPasta, exemplos: X.telaExemplos, exemplo: X.telaExemplo, ferramenta: X.telaFerramenta, estante: (el) => { el.append(U().h('div', { class: 'in-tit' }, U().h('h1', null, 'Estante')), U().h('p', { class: 'in-sub' }, 'Os trechos que você guardou. “Inserir na folha” põe na última folha aberta.')); X.listaEstante(el); } }[t] || telaInicio)(c, a);
-    const g = { exemplo: 'exemplos', ferramenta: 'exemplos', pasta: 'inicio' }[t] || t; raiz.querySelectorAll('[data-t]').forEach((b) => { if (b.dataset.t === g) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    const s = raiz.querySelector('.la-sinc small'); if (s) s.textContent = nuvemLigada() ? 'Dr Cloud ligado' : 'desligada';
+    ({ inicio: telaInicio, pasta: telaPasta, lixeira: telaLixeira, exemplos: X.telaExemplos, exemplo: X.telaExemplo, ferramenta: X.telaFerramenta, estante: (el) => { el.append(U().h('div', { class: 'in-tit' }, U().h('h1', null, 'Estante')), U().h('p', { class: 'in-sub' }, 'Os trechos que você guardou. “Inserir na folha” põe na última folha aberta.')); X.listaEstante(el); } }[t] || telaInicio)(c, a);
+    const g = { exemplo: 'exemplos', ferramenta: 'exemplos', pasta: 'inicio', lixeira: 'inicio' }[t] || t; raiz.querySelectorAll('[data-t]').forEach((b) => { if (b.dataset.t === g) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    X.sincMudou();
+  };
+  // chegou coisa de outro aparelho: redesenha, se a pessoa não estiver no meio de algo
+  let espera = null;
+  X.atualizaInicio = () => {
+    clearTimeout(espera); if (!aberta() || !/^(inicio|pasta|estante)$/.test(tela)) return;
+    const a = document.activeElement; if (document.querySelector('.in-menu') || (a && a.matches('input, textarea') && a.closest('#inicio'))) { espera = setTimeout(X.atualizaInicio, 3000); return; }
+    const y = alvo.scrollTop; X.tela(tela, arg); alvo.scrollTop = y;
   };
   X.abreInicio = () => X.tela('inicio');
   X.fechaInicio = () => { if (!aberta()) return false; raiz.hidden = true; mini = null; alvo.innerHTML = ''; document.body.classList.remove('no-inicio'); return true; };
@@ -151,8 +177,8 @@
     raiz = h('div', { id: 'inicio', hidden: true }, h('aside', { class: 'la' }, h('div', { class: 'la-marca' }, foto ? h('img', { src: foto.src, alt: '' }) : null, h('b', null, 'MathTi')),
       h('button', { class: 'la-nova', onclick: nova }, icon(I.mais, 20), 'Nova folha'), h('button', { class: 'la-b', onclick: () => X.openDoc() }, icon(U().IC.open, 20), h('span', null, 'Abrir arquivo')),
       h('nav', { 'aria-label': 'Partes do MathTi' }, nav('inicio', 'Início', I.casa), nav('exemplos', 'Exemplos', I.livro), nav('estante', 'Estante', X.ICO_ESTANTE), nav('copiloto', 'Copiloto', I.estrela, () => X.abreAjuda(''))),
-      h('div', { class: 'la-pe' }, h('button', { class: 'la-b la-sinc', onclick: sincronizacao }, icon(I.nuvem, 20), h('span', null, 'Sincronização', h('small'))), h('button', { class: 'la-b', onclick: configuracoes }, icon(I.eng, 20), h('span', null, 'Configurações')))), alvo);
-    document.body.append(raiz); document.getElementById('hdrInicio').addEventListener('click', X.abreInicio);
+      h('div', { class: 'la-pe' }, h('button', { class: 'la-b la-sinc', onclick: () => X.openNuvem() }, icon(I.nuvem, 20), h('span', null, 'Sincronização', h('small'))), h('button', { class: 'la-b', onclick: configuracoes }, icon(I.eng, 20), h('span', null, 'Configurações')))), alvo);
+    document.body.append(raiz); const casa = document.getElementById('hdrInicio'); casa.addEventListener('click', X.abreInicio); casa.hidden = !X.docs.principal; // as janelas extras mostram só a folha delas
     addEventListener('resize', () => X.calculado());
     document.addEventListener('keydown', (e) => { // Esc fecha o que está por cima
       if (e.key !== 'Escape' || e.defaultPrevented) return;

@@ -44,7 +44,10 @@ public class MainActivity extends Activity {
     private static final int REQ_OPEN = 102;
     private static final int REQ_SAVE_AS = 103;
     private static final int REQ_OPEN_DOC = 104;
+    private static final int REQ_PASTA = 105;
     private String pendingToken;
+    private String pedidoPasta;
+    private Pasta pasta;
 
     private WebView web;
     private final DrCloud drcloud = new DrCloud(this, this::responde);
@@ -56,6 +59,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        pasta = new Pasta(this);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#1B2430"));
@@ -274,6 +278,26 @@ public class MainActivity extends Activity {
             }, "atualiza").start();
         }
 
+        /** Segunda cópia das folhas numa pasta do aparelho (Pasta.java). Todas respondem por window.fcalcResposta. */
+        @JavascriptInterface
+        public void pastaEscolhe(String id) {
+            runOnUiThread(() -> {
+                pedidoPasta = id;
+                try { startActivityForResult(Pasta.pedido(), REQ_PASTA); }
+                catch (Exception e) { responde(id, false, ""); }
+            });
+        }
+        @JavascriptInterface
+        public void pastaEstado(String id) { naPasta(id, () -> { pasta.lista(); return ""; }); }
+        @JavascriptInterface
+        public void pastaLista(String id) { naPasta(id, () -> pasta.lista()); }
+        @JavascriptInterface
+        public void pastaLe(String id, String nome) { naPasta(id, () -> pasta.le(nome)); }
+        @JavascriptInterface
+        public void pastaGrava(String id, String nome, String texto) { naPasta(id, () -> pasta.grava(nome, texto)); }
+        @JavascriptInterface
+        public void pastaApaga(String id, String nome) { naPasta(id, () -> { pasta.apaga(nome); return ""; }); }
+
         @JavascriptInterface
         public String platform() {
             return "android";
@@ -312,6 +336,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    private final java.util.concurrent.ExecutorService fila = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private void naPasta(String id, java.util.concurrent.Callable<String> o) {
+        fila.execute(() -> {
+            try { responde(id, true, o.call()); }
+            catch (Exception e) { responde(id, false, String.valueOf(e.getMessage())); }
+        });
+    }
+
     private void responde(String id, boolean ok, String texto) {
         runOnUiThread(() -> web.evaluateJavascript("window.fcalcResposta && window.fcalcResposta(" + quote(id) + "," + ok + "," + quote(texto) + ")", null));
     }
@@ -319,13 +351,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         drcloud.fim();
+        fila.shutdown();
         super.onDestroy();
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_OPEN) {
+        if (requestCode == REQ_PASTA) {
+            String id = pedidoPasta; pedidoPasta = null;
+            Uri u = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (id != null) { if (u == null) responde(id, false, ""); else naPasta(id, () -> pasta.usa(u)); }
+        } else if (requestCode == REQ_OPEN) {
             if (fileCallback != null) {
                 Uri[] result = null;
                 if (resultCode == RESULT_OK && data != null && data.getData() != null) result = new Uri[]{data.getData()};

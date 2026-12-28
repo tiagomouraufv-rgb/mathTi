@@ -9,7 +9,7 @@
   const packs = { installed: [], doc: [] }; // doc: pacotes que vieram dentro de uma folha e não estão instalados
 
   /* ---------- armazenamento ---------- */
-  function savePacks() { try { localStorage.setItem(KEY, JSON.stringify(packs.installed)); } catch (e) { U().toast('Não consegui guardar os pacotes no aparelho.'); } }
+  function savePacks() { try { localStorage.setItem(KEY, JSON.stringify(packs.installed)); if (X.nuvemMudou) X.nuvemMudou(); } catch (e) { U().toast('Não consegui guardar os pacotes no aparelho.'); } }
   X.loadPacks = function () { try { packs.installed = JSON.parse(localStorage.getItem(KEY) || '[]').filter((p) => p && p.id); } catch (e) { packs.installed = []; } };
   const clean = (pk) => { const o = {}; for (const k in pk) if (k !== 'anterior' && k !== 'instalado_em' && !k.startsWith('_')) o[k] = pk[k]; return o; };
   X.allPacks = () => [...packs.installed, ...packs.doc.filter((d) => !packs.installed.some((p) => p.id === d.id))];

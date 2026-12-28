@@ -2,7 +2,7 @@ name: Gerar APK e app web
 
 on:
   push:
-    branches: [main, claude/project-thread-560nlc] # no segundo só compila e testa; quem publica é a main
+    branches: [main, claude/project-thread-09kele] # no segundo só compila e testa; quem publica é a main
     paths-ignore: ['**.md']
   workflow_dispatch:
 
@@ -73,6 +73,11 @@ jobs:
           cp out/MathTi-web.html "out/MathTi-web-${VER}.html"
           ls -l out
 
+      - name: Guardar o APK para o teste no Android simulado
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with: { name: apk, path: out/MathTi.apk }
+
       - name: Publicar em Releases (links de download)
         if: github.ref == 'refs/heads/main'
         env:
@@ -109,3 +114,44 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -q -m "log da compilação ${{ github.run_number }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-log
+
+  # Fora da main: instala por cima da versão publicada e usa o app num Android simulado (android/teste/simulado.js)
+  simulado:
+    if: github.ref != 'refs/heads/main'
+    needs: gerar
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: android/teste/novo }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Permitir a aceleração do simulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Versão publicada e ferramenta de teste
+        working-directory: android/teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern MathTi.apk --dir velho
+          npm install --no-audit --no-fund --no-save playwright-core@1.56.1
+      - name: Usar o app
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: cd android/teste && node simulado.js
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: telas-${{ matrix.api }}, path: android/teste/telas }

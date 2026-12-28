@@ -3,7 +3,7 @@
 (function () {
   const FC = window.FC;
   const M = FC.M;
-  const VERSION = '0.9.9';
+  const VERSION = '0.10.0';
   FC.VERSION = VERSION;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const h = (tag, attrs, ...kids) => {
@@ -1006,7 +1006,7 @@
   function newDoc() { FC.uiExt.newTab(); }
   function saveDoc() { if (FC.uiExt.saveDoc) return FC.uiExt.saveDoc(); saveFile((state.name || 'folha').replace(/[^\wÀ-ú\-]+/g, '_') + '.fcalc', 'application/json', serialize()); state.dirty = false; }
   function openDoc() { if (FC.uiExt.openDoc) return FC.uiExt.openDoc(); $('#fileIn').click(); }
-  FC.openText = (txt, fname) => { try { FC.uiExt.openInNewTab(JSON.parse(txt), fname); } catch (e) { toast('Não consegui abrir: ' + e.message); } };
+  FC.openText = (txt, fname) => { try { if (FC.uiExt.ehResposta(txt)) { FC.uiExt.abreAjuda(''); FC.uiExt.recebeResposta(txt); return; } FC.uiExt.openInNewTab(JSON.parse(txt), fname); } catch (e) { toast('Não consegui abrir: ' + e.message); } };
 
   /* ---------- Meu estilo (preset do usuário) ---------- */
   const FONTS = [['Arial, Helvetica, sans-serif', 'Arial'], ['Helvetica, Arial, sans-serif', 'Helvetica'], ['"Times New Roman", Times, serif', 'Times New Roman'], ['Calibri, Carlito, Arial, sans-serif', 'Calibri'], ['"Computer Modern", "Latin Modern Roman", "CMU Serif", serif', 'Computer Modern']];
@@ -1038,7 +1038,7 @@
   function openHelp() { if (FC.uiExt.abreAjuda) return FC.uiExt.abreAjuda(); $('#help').hidden = false; $('#help .hbody').scrollTop = 0; }
 
   /* ---------- Início ---------- */
-  function init() {
+  async function init() {
     $('#ver').textContent = 'v' + VERSION;
     try { const ms = JSON.parse(localStorage.getItem('fcalc.mystyle') || 'null'); if (ms) { state.myStyle = ms; applyMyStyle(ms); } } catch (e) { /* sem armazenamento */ }
     FC.uiExt.loadLibrary();
@@ -1060,6 +1060,7 @@
     document.addEventListener('pointerdown', (e) => {
       if (state.editing && !e.target.closest('.region.editing') && !e.target.closest('.ribbon') && !e.target.closest('.addbar') && !e.target.closest('.status') && !e.target.closest('#toast') && !e.target.closest('.hb-edit') && !e.target.closest('.tip-pop')) stopEdit();
     });
+    await FC.uiExt.docsCarrega();
     FC.uiExt.docsInit();
     FC.uiExt.nuvemInit();
     FC.uiExt.postitInit(); FC.uiExt.estanteInit(); FC.uiExt.copilotoInit(); FC.uiExt.inicioInit();
